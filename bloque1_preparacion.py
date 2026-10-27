@@ -120,3 +120,197 @@ Posteriormente, realizamos una exploración inicial, para conocer la estructura,
 Esta exploración nos permitió identificar desde el principio valores ausentes, registros duplicados y la necesidad de relacionar información distribuida entre diferentes tablas.
 
 '''
+
+
+def crear_dataframes(df_partidos, df_eventos, df_plantillas, df_estadisticas, df_selecciones, df_estadios, df_rondas, df_arbitros):
+    # ## 2. Crear los tres DataFrames
+    # Se seleccionan los datos del archivo base de cada tabla. copy() permite trabajar sin modificar el original.
+
+    partidos = df_partidos[[
+        "match_id", "date", "home_score", "away_score",
+        "home_penalty_score", "away_penalty_score"
+    ]].copy()
+
+    jugadores = df_plantillas[[
+        "player_name", "club_team", "caps", "position", "market_value_eur"
+    ]].copy()
+
+    eventos = df_eventos[[
+        "event_id", "minute", "match_id", "event_type"
+    ]].copy()
+
+    # ### 4A. Limpieza mínima de claves antes de completar el apartado 3
+    # Este bloque adelanta una parte del apartado 4 porque map necesita índices de consulta únicos. Solo seleccionamos los campos necesarios, eliminamos filas idénticas en consultas y excluimos claves ausentes de esas consultas. No borramos filas de las tablas finales ni imputamos valores. Un mismo ID con datos distintos provoca una parada para revisar la contradicción; no elegimos arbitrariamente una fila.
+
+    # ### 4A.1. Recuperar nombres truncados
+    # En la plantilla hay siete nombres iguales a Mc. Las estadísticas contienen los nombres completos para esos mismos IDs. Corregimos únicamente esos casos por player_id, sin cambiar otros nombres. Reparamos una copia de la plantilla sin escribir en el CSV original. Es decir, si dos personas tienen IDs y selecciones distintos: se conservan ambas.
+
+    df_plantillas = df_plantillas.copy()
+    nombres_estadisticas = df_estadisticas.set_index("player_id")["player_name"]
+    truncados = df_plantillas["player_name"] == "Mc"
+    print("Nombres truncados recuperados:", truncados.sum())
+    df_plantillas.loc[truncados, "player_name"] = df_plantillas.loc[truncados, "player_id"].map(nombres_estadisticas)
+    # Actualizamos la tabla base antes de establecer su índice definitivo.
+    jugadores["player_name"] = df_plantillas["player_name"]
+
+    # Tablas auxiliares independientes: no modifican los DataFrames de entrada.
+    consultas = [
+        ("selecciones", df_selecciones, "team_id", ["team_id", "team_name"]),
+        ("estadios", df_estadios, "venue_id", ["venue_id", "stadium_name", "city", "country"]),
+        ("rondas", df_rondas, "stage_id", ["stage_id", "stage_name"]),
+        ("arbitros", df_arbitros, "referee_id", ["referee_id", "name"]),
+        ("plantillas", df_plantillas, "player_id", ["player_id", "player_name"]),
+        ("estadisticas", df_estadisticas, "player_id", ["player_id", "matches_played", "minutes_played", "goals", "assists", "shots", "yellow_cards", "red_cards", "saves", "goals_conceded", "average_rating"])
+    ]
+    auxiliares = {}
+    for nombre, tabla, clave, columnas in consultas:
+        consulta = tabla[columnas].copy()
+        antes = len(consulta)
+        consulta = consulta.drop_duplicates()
+        print(nombre, "filas idénticas retiradas de la consulta:", antes - len(consulta))
+        print("Claves ausentes excluidas de la consulta:", consulta[clave].isna().sum())
+        consulta = consulta.dropna(subset=[clave])
+        if consulta[clave].duplicated().sum() > 0:
+            print(consulta.loc[consulta[clave].duplicated(keep=False)])
+            raise ValueError("ID con datos distintos en " + nombre + ": revisar antes de continuar")
+        auxiliares[nombre] = consulta.set_index(clave)
+
+    selecciones = auxiliares["selecciones"]
+    estadios = auxiliares["estadios"]
+    rondas = auxiliares["rondas"]
+    arbitros = auxiliares["arbitros"]
+    plantillas = auxiliares["plantillas"]
+    estadisticas = auxiliares["estadisticas"]
+
+    # ### 3.2. Completar partidos
+    # map busca el ID del partido en el índice de la tabla auxiliar y devuelve el dato correspondiente.
+
+    partidos["ronda"] = df_partidos["stage_id"].map(rondas["stage_name"])
+    partidos["estadio"] = df_partidos["venue_id"].map(estadios["stadium_name"])
+    partidos["ciudad_partido"] = df_partidos["venue_id"].map(estadios["city"])
+    partidos["pais_partido"] = df_partidos["venue_id"].map(estadios["country"])
+    partidos["seleccion_local"] = df_partidos["home_team_id"].map(selecciones["team_name"])
+    partidos["seleccion_visitante"] = df_partidos["away_team_id"].map(selecciones["team_name"])
+    partidos["arbitro_partido"] = df_partidos["referee_id"].map(arbitros["name"])
+
+    partidos["prorroga"] = df_partidos["result_type"].map({
+        "Regular": "NO", "AET": "SI", "Penalties": "SI"
+    })
+
+    # El enunciado pide cero si no se disputó una tanda de penaltis.
+    sin_tanda = (df_partidos["result_type"] == "Regular") | (df_partidos["result_type"] == "AET")
+    partidos.loc[sin_tanda, "home_penalty_score"] = 0
+    partidos.loc[sin_tanda, "away_penalty_score"] = 0
+
+    partidos = partidos.rename(columns={
+        "match_id": "index_partido",
+        "date": "fecha_partido",
+        "home_score": "marcador_local",
+        "away_score": "marcador_visitante",
+        "home_penalty_score": "penalty_local",
+        "away_penalty_score": "penalty_visitante"
+    })
+
+    partidos = partidos.set_index("index_partido")
+    partidos = partidos[[
+        "fecha_partido", "ronda", "estadio", "ciudad_partido", "pais_partido",
+        "seleccion_local", "seleccion_visitante", "marcador_local",
+        "marcador_visitante", "prorroga", "penalty_local", "penalty_visitante",
+        "arbitro_partido"
+    ]]
+    print(partidos.head())
+
+    # ### 3.3. Completar jugadores
+    # Consultamos las estadísticas por player_id, porque los nombres no están escritos igual en todos los archivos.
+    # El diccionario relaciona cada nombre final con la columna del archivo de estadísticas. El bucle evita escribir diez veces la misma operación.
+
+    jugadores["seleccion_nacional"] = df_plantillas["team_id"].map(selecciones["team_name"])
+    columnas_estadisticas = {
+        "partidos_jugados": "matches_played",
+        "minutos_jugados": "minutes_played",
+        "goles": "goals",
+        "asistencias": "assists",
+        "tiros": "shots",
+        "tarjetas_amarillas": "yellow_cards",
+        "tarjetas_rojas": "red_cards",
+        "paradas": "saves",
+        "goles_concedidos": "goals_conceded",
+        "calificacion_media": "average_rating"
+    }
+
+    for columna in columnas_estadisticas:
+        origen = columnas_estadisticas[columna]
+        jugadores[columna] = df_plantillas["player_id"].map(estadisticas[origen])
+
+    jugadores = jugadores.rename(columns={
+        "player_name": "nombre_jugador", "club_team": "club_jugador",
+        "caps": "partidos_seleccion", "position": "posicion",
+        "market_value_eur": "valor_mercado"
+    })
+    jugadores = jugadores.set_index("nombre_jugador")
+    jugadores = jugadores[[
+        "seleccion_nacional", "club_jugador", "partidos_seleccion", "posicion",
+        "valor_mercado", "partidos_jugados", "minutos_jugados", "goles",
+        "asistencias", "tiros", "tarjetas_amarillas", "tarjetas_rojas",
+        "paradas", "goles_concedidos", "calificacion_media"
+    ]]
+    print(jugadores.head())
+
+    # ### 3.4. Completar eventos
+    # Conservamos todas las filas, incluidos los minutos incorrectos, los nulos y los duplicados.
+
+    eventos["nombre_jugador"] = df_eventos["player_id"].map(plantillas["player_name"])
+    eventos["seleccion_evento"] = df_eventos["team_id"].map(selecciones["team_name"])
+    eventos = eventos.rename(columns={
+        "event_id": "index_evento", "minute": "minuto_evento",
+        "match_id": "index_partido", "event_type": "tipo_evento"
+    })
+    eventos = eventos.set_index("index_evento")
+    eventos = eventos[[
+        "minuto_evento", "index_partido", "nombre_jugador",
+        "tipo_evento", "seleccion_evento"
+    ]]
+    print(eventos.head())
+
+    # ### 3.5. Asignar los tipos
+    # "Int64" es el nombre del tipo entero que permite conservar nulos: int no los admite. "string" conserva texto y nulos sin convertir estos últimos en la palabra "nan".
+    # Las fechas quedan provisionalmente como texto porque el apartado 6 pide reconstruirlas con expresiones regulares. Los valores de mercado conservan la escala del archivo, sin convertir unidades.
+    # Las listas agrupan columnas por tabla y tipo. Los bucles aplican la misma conversión a todo el grupo.
+
+    # Convertimos por grupos, sin repetir el mismo bucle para cada tabla.
+    enteros = [
+        (partidos, ['marcador_local', 'marcador_visitante', 'penalty_local', 'penalty_visitante']),
+        (jugadores, ['partidos_seleccion', 'partidos_jugados', 'minutos_jugados', 'goles', 'asistencias', 'tiros', 'tarjetas_amarillas', 'tarjetas_rojas', 'paradas', 'goles_concedidos']),
+        (eventos, ['minuto_evento', 'index_partido'])
+    ]
+
+    for tabla, columnas in enteros:
+        for columna in columnas:
+            tabla[columna] = pd.to_numeric(tabla[columna]).astype("Int64")
+
+    for columna in ["valor_mercado", "calificacion_media"]:
+        jugadores[columna] = pd.to_numeric(jugadores[columna])
+
+    textos = [
+        (partidos, ['fecha_partido', 'ronda', 'estadio', 'ciudad_partido', 'pais_partido', 'seleccion_local', 'seleccion_visitante', 'prorroga', 'arbitro_partido']),
+        (jugadores, ['seleccion_nacional', 'club_jugador', 'posicion']),
+        (eventos, ['nombre_jugador', 'tipo_evento', 'seleccion_evento'])
+    ]
+
+    for tabla, columnas in textos:
+        for columna in columnas:
+            tabla[columna] = tabla[columna].astype("string")
+
+    # ### 3.6. Revisar la estructura final
+    # Deben aparecer 13 columnas en partidos, 15 en jugadores y 5 en eventos. El índice no cuenta como columna. La limpieza y el resto de apartados siguen pendientes.
+
+    print("Partidos:", partidos.shape)
+    print("Jugadores:", jugadores.shape)
+    print("Eventos:", eventos.shape)
+
+    print(partidos.info())
+    print(jugadores.info())
+    print(eventos.info())
+
+
+    return partidos, jugadores, eventos
