@@ -1,3 +1,19 @@
+
+"""Práctica Bloque 1 del Mundial 2026.
+
+Ejecución: python G23_Bloque1_funciones.py
+
+se incluye una breve conclusión debjo de cada apartado donde se resumen las dificultades encontradas y cómo se trataron
+"""
+
+import re
+from pathlib import Path
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.linear_model import LinearRegression
+from sklearn.impute import SimpleImputer
+from sklearn.pipeline import make_pipeline
+
 def preparar_datos():
     # ## 1. Importar y explorar los CSV
     # ### 1.1. Preparar las carpetas
