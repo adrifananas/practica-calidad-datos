@@ -79,3 +79,26 @@ def limpiar_datos(partidos, jugadores, eventos):
 
 
     return partidos, jugadores, eventos
+
+
+'''
+4. Limpieza general: duplicados, nulos y anomalías ----------------------------------------------------
+
+Aquí, encontramos diferentes situaciones que no podían resolverse aplicando una única regla de limpieza.
+
+Primero, eliminamos los registros exactamente duplicados, teniendo en cuenta también sus identificadores. pero,
+mantuvimos aquellos registros que compartían nombre pero correspondían a jugadores distintos, porque un nombre repetido no implica necesariamente un duplicado.
+
+Respecto a los valores ausentes, distinguimos varias situaciones:
+
+    i) Ausencias que podían interpretarse como cero (ej: estadísticas de jugadores que no habían jugado ningún minuto)
+
+    ii) Ausencias que no eran aplicables (ej: las estadísticas específicas de porteros en jugadores de otras posiciones)
+
+    iii) Ausencias de información desconocida (ej: determinados árbitros o datos de jugadores para los que no existía una referencia fiable)
+
+También identificamos valores numéricos fuera de los dominios permitidos, como cifras negativas en variables que no pueden tomar valores inferiores a cero. En estos casos los marcamos como ausentes cuando no podíamos reconstruir el dato correcto.
+
+Algo que hicimos fue que no eliminamos ni modificamos automáticamente todos los valores extremos, puesto que un dato poco habitual no es necesariamente está mal.
+
+'''
