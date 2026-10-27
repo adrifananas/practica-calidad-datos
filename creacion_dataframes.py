@@ -190,3 +190,36 @@ def crear_dataframes(df_partidos, df_eventos, df_plantillas, df_estadisticas, df
 
 
     return partidos, jugadores, eventos
+
+'''
+
+2. Construcción de los tres DataFrames ----------------------------------------------------
+
+Una de las principales inconvenientes fue que la información necesaria para construir cada DataFrame no se encontraba en un único archivo.
+Por ejemplo, los datos de los partidos estaban repartidos entre tablas de partidos, estadios, selecciones, rondas y árbitros. 
+Lo mismo ocurría con los jugadores, cuyos datos personales y estadísticas procedían de fuentes diferentes.
+Para relacionar correctamente esta información, utilizamos los identificadores comunes de cada tabla y la función map().
+
+Antes de realizar estas correspondencias, tuvimos que comprobar que las claves de las tablas auxiliares fueran únicas. 
+Eliminamos duplicados idénticos y descartamos claves ausentes de las consultas, evitando asignaciones ambiguas.
+
+También detectamos nombres de jugadores truncados, como los registros que aparecían únicamente como «Mc». 
+En estos casos recuperamos el nombre completo utilizando el identificador del jugador y otra fuente que contenía la información correcta.
+
+Algo que nos dimos cuenta, a destacar, es que los identificadores son más fiables que los nombres para relacionar registros, ya que pueden existir jugadores con el mismo nombre o diferencias en su escritura.
+
+'''
+
+'''
+
+3. Selección de columnas y tipos de datos ----------------------------------------------------
+
+Una vez relacionadas las fuentes, seleccionamos solo las columnas requeridas y adaptamos sus nombres a los indicados en el enunciado.
+
+También convertimos las variables a sus tipos correspondientes.
+
+Para las columnas enteras que podían contener valores ausentes utilizamos el tipo Int64 de Pandas, que permite conservarlos sin transformar toda la columna en números decimales.
+
+Las fechas se mantuvieron inicialmente como texto, ya que necesitaban un tratamiento específico mediante expresiones regulares.
+
+'''
