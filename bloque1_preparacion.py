@@ -1080,3 +1080,16 @@ def exportar_resultados(partidos, jugadores, eventos):
 Finalmente, exportamos los tres DataFrames a archivos Excel independientes con el formato indicado en el enunciado.
 
 '''
+def main():
+    """Ejecuta las fases en el orden requerido por el enunciado."""
+    fuentes = preparar_datos()
+    partidos, jugadores, eventos = crear_dataframes(*fuentes)
+    partidos, jugadores, eventos = limpiar_datos(partidos, jugadores, eventos)
+    eventos, eventos_limpios = limpiar_eventos(eventos)
+    partidos = normalizar_fechas(partidos)
+    jugadores, eventos = imputar_valores(jugadores, eventos_limpios)
+    exportar_resultados(partidos, jugadores, eventos)
+
+
+if __name__ == "__main__":
+    main()
