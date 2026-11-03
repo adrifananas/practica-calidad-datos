@@ -808,3 +808,243 @@ y para reducir estas ambigüedades, incorporamos reglas basadas en el contexto t
 Finalmente, conseguimos unificar las fechas reconocidas en una única columna de tipo fecha.
 
 '''
+
+def imputar_valores(jugadores, eventos_limpios):
+    # 7. Imputamos datos faltantes con distintas técnicas
+    # Separamos los porteros de los jugadores de campo porque su rendimiento se mide mediante estadísticas diferentes. Para los jugadores de campo utilizamos goles y asistencias, mientras que para los porteros empleamos paradas y goles concedidos. En ambos casos incorporamos tarjetas amarillas y rojas. Así, construimos modelos de regresión adaptados a cada posición.
+
+    print(jugadores["valor_mercado"].isna().sum())
+
+    faltantes_valor = jugadores["valor_mercado"].isna()
+
+    jugadores["valor_mercado"] = jugadores["valor_mercado"].fillna(
+        jugadores.groupby("seleccion_nacional")["valor_mercado"].transform("mean")
+    )
+
+    jugadores[faltantes_valor][
+        ["seleccion_nacional", "valor_mercado"]
+    ]
+
+    print(jugadores.head())
+
+    variables_campo = [
+        "calificacion_media",
+        "goles",
+        "asistencias",
+        "tarjetas_amarillas",
+        "tarjetas_rojas"
+    ]
+
+    variables_porteros = [
+        "calificacion_media",
+        "paradas",
+        "goles_concedidos",
+        "tarjetas_amarillas",
+        "tarjetas_rojas"
+    ]
+
+    print("Correlaciones - jugadores de campo:")
+    print(
+        jugadores.loc[jugadores["posicion"] != "GK", variables_campo]
+        .corr()["calificacion_media"]
+        .sort_values(ascending=False)
+    )
+
+    print("\nCorrelaciones - porteros:")
+    print(
+        jugadores.loc[jugadores["posicion"] == "GK", variables_porteros]
+        .corr()["calificacion_media"]
+        .sort_values(ascending=False)
+    )
+
+    from sklearn.linear_model import LinearRegression
+    from sklearn.impute import SimpleImputer
+    from sklearn.pipeline import make_pipeline
+
+    # Guardamos cuáles estaban originalmente vacíos
+    calificacion_faltante = jugadores["calificacion_media"].isna()
+
+
+    # --------------------------------------------------
+    # 1. JUGADORES DE CAMPO
+    # --------------------------------------------------
+
+    variables_campo = [
+        "goles",
+        "asistencias",
+        "tarjetas_amarillas",
+        "tarjetas_rojas"
+    ]
+
+    es_campo = jugadores["posicion"] != "GK"
+
+    entrenamiento_campo = (
+        es_campo
+        & jugadores["calificacion_media"].notna()
+    )
+
+    predecir_campo = (
+        es_campo
+        & jugadores["calificacion_media"].isna()
+    )
+
+    modelo_campo = make_pipeline(
+        SimpleImputer(strategy="median"),
+        LinearRegression()
+    )
+
+    modelo_campo.fit(
+        jugadores.loc[entrenamiento_campo, variables_campo],
+        jugadores.loc[entrenamiento_campo, "calificacion_media"]
+    )
+
+    jugadores.loc[predecir_campo, "calificacion_media"] = modelo_campo.predict(
+        jugadores.loc[predecir_campo, variables_campo]
+    )
+
+
+    # --------------------------------------------------
+    # 2. PORTEROS
+    # --------------------------------------------------
+
+    variables_porteros = [
+        "paradas",
+        "goles_concedidos",
+        "tarjetas_amarillas",
+        "tarjetas_rojas"
+    ]
+
+    es_portero = jugadores["posicion"] == "GK"
+
+    entrenamiento_porteros = (
+        es_portero
+        & jugadores["calificacion_media"].notna()
+    )
+
+    predecir_porteros = (
+        es_portero
+        & jugadores["calificacion_media"].isna()
+    )
+
+    modelo_porteros = make_pipeline(
+        SimpleImputer(strategy="median"),
+        LinearRegression()
+    )
+
+    modelo_porteros.fit(
+        jugadores.loc[entrenamiento_porteros, variables_porteros],
+        jugadores.loc[entrenamiento_porteros, "calificacion_media"]
+    )
+
+    jugadores.loc[predecir_porteros, "calificacion_media"] = modelo_porteros.predict(
+        jugadores.loc[predecir_porteros, variables_porteros]
+    )
+
+    print("Faltantes antes:", calificacion_faltante.sum())
+    print("Faltantes después:", jugadores["calificacion_media"].isna().sum())
+
+    jugadores.loc[
+        calificacion_faltante,
+        [
+            "seleccion_nacional",
+            "posicion",
+            "goles",
+            "asistencias",
+            "paradas",
+            "goles_concedidos",
+            "calificacion_media"
+        ]
+    ]
+
+    # Revisamos las predicciones fuera de la escala 0–10 sin alterar calificaciones observadas.
+    fuera_escala = calificacion_faltante & ~jugadores["calificacion_media"].between(0, 10) & jugadores["calificacion_media"].notna()
+    print("Predicciones fuera de 0–10:", fuera_escala.sum())
+    print(jugadores.loc[fuera_escala, ["posicion", "calificacion_media"]].to_string())
+
+    # Comprobamos que los minutos conocidos estén ordenados dentro de cada partido.
+    orden_minutos = eventos_limpios.groupby("index_partido")["minuto_evento"].apply(
+        lambda serie: pd.to_numeric(serie, errors="coerce").dropna().is_monotonic_increasing
+    )
+    print("Partidos con minutos conocidos desordenados:", (~orden_minutos).sum())
+    if not orden_minutos.all():
+        raise ValueError("Debemos revisar el orden de los eventos antes de interpolar")
+
+    # Realizamos la interpolación de los minutos dentro de cada partido por separado, evitando utilizar eventos de partidos distintos. Solo interpolamos los valores situados entre minutos conocidos, ya que los registros de los extremos no disponen de la información necesaria para aplicar esta técnica de forma fiable.
+
+    # Asegurar que minuto_evento sea numérico
+    eventos_limpios["minuto_evento"] = pd.to_numeric(
+        eventos_limpios["minuto_evento"],
+        errors="coerce"
+    )
+
+    # Guardar cuáles estaban originalmente vacíos
+    minutos_faltantes = eventos_limpios["minuto_evento"].isna()
+
+    print("Faltantes antes:", minutos_faltantes.sum())
+
+    # Interpolación dentro de cada partido
+    eventos_limpios["minuto_evento"] = (
+        eventos_limpios.groupby("index_partido")["minuto_evento"]
+        .transform(
+            lambda x: x.interpolate(
+                method="linear",
+                limit_area="inside"
+            )
+        )
+    )
+
+    # Redondear únicamente los valores imputados
+    eventos_limpios.loc[minutos_faltantes, "minuto_evento"] = (
+        eventos_limpios.loc[minutos_faltantes, "minuto_evento"].round()
+    )
+
+    print(
+        "Faltantes después:",
+        eventos_limpios["minuto_evento"].isna().sum()
+    )
+
+    print(eventos_limpios.head())
+
+    # Actualizamos el DataFrame que exportaremos con los minutos imputados.
+    eventos = eventos_limpios.drop(columns=["minuto_num"], errors="ignore").copy()
+    print("Minutos que siguen sin ambos vecinos conocidos:", eventos["minuto_evento"].isna().sum())
+    print(eventos.loc[eventos["minuto_evento"].isna(), ["index_partido", "minuto_evento", "tipo_evento"]].to_string())
+
+
+    return jugadores, eventos
+'''
+7. Imputación de valores ausentes ----------------------------------------------------
+
+Aplicamos tres técnicas diferentes, dependiendo de la naturaleza de la variable.
+
+    - Valor de mercado: imputación por la media.
+
+        Para completar los valores de mercado ausentes, calculamos la media de los jugadores pertenecientes a la misma selección nacional.
+
+        De esta forma, cada jugador recibe una estimación basada en su propio equipo, en lugar de utilizar una media general para todos los participantes. 
+        No obstante, esta técnica no tiene en cuenta las diferencias individuales de valor entre jugadores.
+
+    - Calificación media: imputación por regresión.
+
+        Uilizamos modelos de regresión lineal para los valores ausentes.
+
+        Separamos a los porteros de los jugadores de campo, porque sus estadísticas más representativas son distintas.
+
+        En los jugadores de campo utilizamos goles, asistencias y tarjetas amarillas y rojas. En los porteros empleamos paradas, goles concedidos y tarjetas.
+        
+        Además, utilizamos imputación por mediana para las variables explicativas que presentaban valores ausentes, permitiendo que los modelos pudieran realizar las predicciones.
+
+    - Minuto de evento: imputación por interpolación.
+        
+        Por último, utilizamos interpolación lineal para completar los minutos de los eventos, considerando únicamente los registros pertenecientes al mismo partido.
+
+        Una dificultad importante fue que no todos los valores ausentes podían interpolarse. 
+        Cuando un evento aparecía al principio o al final de la secuencia y no tenía valores conocidos a ambos lados, la interpolación no ofrecía información suficiente.
+
+        Por esto, decidimos conservar esos minutos como ausentes en lugar de asignar valores arbitrarios.
+
+        Esto explica que en el Excel final todavía puedan aparecer algunas celdas vacías: no todos los datos faltantes pueden recuperarse de forma fiable mediante las técnicas exigidas.
+                
+        
+'''
+
