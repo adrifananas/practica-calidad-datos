@@ -452,3 +452,144 @@ También identificamos valores numéricos fuera de los dominios permitidos, como
 Algo que hicimos fue que no eliminamos ni modificamos automáticamente todos los valores extremos, puesto que un dato poco habitual no es necesariamente está mal.
 
 '''
+def limpiar_eventos(eventos):
+    # ### 5. Valores anómalos en eventos
+    # Primero graficamos para observar la distribución de los datos, y casi de inmediato podemos observar los valores atípicos en el gráfico de caja.
+    # Posteriormente fijamos un rango razonable y eliminamos los valores que se salían de dicho rango. Establecemos un intervalo de 0 a 130 minutos como criterio de depuración, teniendo en cuenta la duración habitual de un partido y la posibilidad de prórroga y tiempo añadido. Conservamos los minutos nulos porque se imputarán posteriormente. El límite superior es una aproximación y podría excluir eventos excepcionales válidos.
+    # Finalmente fusionamos dos tipos de eventos que representaban uno mismo.
+
+    import pandas as pd
+    import matplotlib.pyplot as plt
+
+    # Hacemos una copia para el análisis gráfico
+    eventos_graficos = eventos.copy()
+
+    # Convertimos los minutos a numérico
+    eventos_graficos["minuto_num"] = pd.to_numeric(
+        eventos_graficos["minuto_evento"],
+        errors="coerce"
+    )
+
+
+    # --------------------------------------------------
+    # 1. HISTOGRAMA DE MINUTOS
+    # --------------------------------------------------
+
+    print(plt.figure(figsize=(10, 5)))
+
+    plt.hist(
+        eventos_graficos["minuto_num"].dropna(),
+        bins=30,
+        edgecolor="black"
+    )
+
+    print(plt.title("Distribución de los minutos de los eventos"))
+    print(plt.xlabel("Minuto"))
+    print(plt.ylabel("Frecuencia"))
+
+    print(plt.show())
+
+
+    # --------------------------------------------------
+    # 2. BOXPLOT DE MINUTOS
+    # --------------------------------------------------
+
+    print(plt.figure(figsize=(10, 4)))
+
+    plt.boxplot(
+        eventos_graficos["minuto_num"].dropna(),
+        vert=False
+    )
+
+    print(plt.title("Boxplot de los minutos de los eventos"))
+    print(plt.xlabel("Minuto"))
+
+    print(plt.show())
+
+
+    # --------------------------------------------------
+    # 3. FRECUENCIA POR TIPO DE EVENTO
+    # --------------------------------------------------
+
+    conteo_eventos = eventos_graficos["tipo_evento"].value_counts(
+        dropna=False
+    )
+
+    print(plt.figure(figsize=(10, 5)))
+
+    print(conteo_eventos.plot(kind="bar"))
+
+    print(plt.title("Frecuencia por tipo de evento"))
+    print(plt.xlabel("Tipo de evento"))
+    print(plt.ylabel("Número de registros"))
+    print(plt.xticks(rotation=45, ha="right"))
+    print(plt.tight_layout())
+
+    print(plt.show())
+
+
+    # --------------------------------------------------
+    # 4. RESUMEN NUMÉRICO
+    # --------------------------------------------------
+
+    print(eventos_graficos["minuto_num"].describe())
+
+    print("\nTipos de evento:")
+    print(eventos_graficos["tipo_evento"].value_counts(dropna=False))
+
+    minutos_anomalos = eventos_graficos[
+        eventos_graficos["minuto_num"].notna()
+        & (
+            (eventos_graficos["minuto_num"] < 0)
+            | (eventos_graficos["minuto_num"] > 130)
+        )
+    ]
+
+    minutos_anomalos[
+        ["minuto_evento", "index_partido", "tipo_evento"]
+    ].sort_values("minuto_evento")
+
+    eventos_limpios = eventos_graficos[
+        eventos_graficos["minuto_num"].isna()
+        | (
+            (eventos_graficos["minuto_num"] >= 0)
+            & (eventos_graficos["minuto_num"] <= 130)
+        )
+    ].copy()
+
+    print("Antes:", len(eventos))
+    print("Después:", len(eventos_limpios))
+    print("Eliminados:", len(eventos) - len(eventos_limpios))
+
+    print(eventos_limpios["tipo_evento"].value_counts(dropna=False))
+
+    # Unificamos las categorías Review VAR y VAR Review, ya que representan el mismo tipo de evento con distinta denominación. De esta forma evitamos contabilizarlas como categorías diferentes en los análisis posteriores.
+
+    eventos_limpios["tipo_evento"] = eventos_limpios["tipo_evento"].replace({
+        "Review VAR": "VAR Review"
+    })
+
+    print(eventos_limpios["tipo_evento"].value_counts(dropna=False))
+
+    # Conservamos en la tabla final los eventos depurados y sus cinco columnas originales.
+    eventos = eventos_limpios.drop(columns=["minuto_num"]).copy()
+
+
+    return eventos, eventos_limpios
+
+'''
+5. Detección y tratamiento de anomalías en eventos  ----------------------------------------------------
+
+El análisis de los eventos nos permitió ver uno de las principales anomalías ->  minutos negativos o minutos excesivamente elevados, algunos inlcuso cerca del minuto 1.000.
+
+Para identificarlos utilizamos gráficos de distribución, diagramas de caja y estadísticas descriptivas.
+
+A partir de este análisis establecimos como criterio de limpieza conservar los eventos cuyos minutos estuvieran comprendidos entre 0 y 130, considerando la duración habitual de un partido, 
+la prórroga y el tiempo añadido. Los registros con minutos fuera de ese intervalo se eliminaron, mientras que los minutos ausentes se conservaron para su posterior imputación.
+
+Sin embargo, este límite es una aproximación que hicimos de limpieza y no una regla universal para todos los partidos.
+
+También encontramos categorías que representaban un mismo acontecimiento, pero estaban escritas de forma diferente. 
+Concretamente, unificamos Review VAR y VAR Review, evitando que se contabilizaran como eventos distintos.
+
+El objetivo de esta fase fue eliminar registros claramente incompatibles con el análisis y homogeneizar las categorías sin perder información válida.
