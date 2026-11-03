@@ -1047,4 +1047,36 @@ Aplicamos tres técnicas diferentes, dependiendo de la naturaleza de la variable
                 
         
 '''
+def exportar_resultados(partidos, jugadores, eventos):
+    # Validación explícita de las columnas solicitadas antes de generar ficheros.
+    assert (partidos.shape[1], eventos.shape[1], jugadores.shape[1]) == (13, 5, 15), (
+        f"Columnas inesperadas: partidos={partidos.shape[1]}, "
+        f"eventos={eventos.shape[1]}, jugadores={jugadores.shape[1]}"
+    )
+    # ## 8. Comprobación final y exportación
+    # Comprobamos las dimensiones, los tipos y los nulos que quedan después de los tratamientos. Mantenemos las decisiones pendientes visibles: árbitro desconocido, tiros no informados, tarjetas desconocidas, estadísticas de portería no aplicables y minutos sin ambos vecinos.
+    # Exportamos exclusivamente partidos, eventos y jugadores, con 13, 5 y 15 columnas. Conservamos sus índices porque forman parte de la estructura solicitada. Creamos una carpeta de resultados para separar los Excel de las copias CSV y mantenemos los nombres exactos del enunciado. Si volvemos a ejecutar, los Excel generados se sustituyen; los CSV originales no se sobrescriben.
+    # En Excel presentamos las fechas como dd/mmm/aa, conservando su tipo fecha.
 
+    for nombre, tabla in [("partidos", partidos), ("eventos", eventos), ("jugadores", jugadores)]:
+        print("\n", nombre, tabla.shape)
+        print("Columnas:", list(tabla.columns))
+        print("Tipos:", tabla.dtypes)
+        print("Nulos restantes:", tabla.isna().sum())
+
+    carpeta_resultados = Path("resultadosWC26")
+    print(carpeta_resultados.mkdir(exist_ok=True))
+    with pd.ExcelWriter(carpeta_resultados / "partidosWC26.xlsx", engine="openpyxl", datetime_format="DD/MMM/YY", date_format="DD/MMM/YY") as writer:
+        partidos.to_excel(writer)
+        # Aplicamos la presentación pedida manteniendo fechas reales en Excel.
+        for fila in writer.sheets["Sheet1"].iter_rows(min_row=2, min_col=2, max_col=2):
+            fila[0].number_format = "dd/mmm/yy"
+    eventos.to_excel(carpeta_resultados / "eventosWC26.xlsx")
+    jugadores.to_excel(carpeta_resultados / "jugadoresWC2026.xlsx")
+    print("Excel guardados en:", carpeta_resultados)
+'''
+8. Exportación y organización final ----------------------------------------------------
+
+Finalmente, exportamos los tres DataFrames a archivos Excel independientes con el formato indicado en el enunciado.
+
+'''
