@@ -593,3 +593,218 @@ También encontramos categorías que representaban un mismo acontecimiento, pero
 Concretamente, unificamos Review VAR y VAR Review, evitando que se contabilizaran como eventos distintos.
 
 El objetivo de esta fase fue eliminar registros claramente incompatibles con el análisis y homogeneizar las categorías sin perder información válida.
+
+'''
+
+def normalizar_fechas(partidos):
+    # 6. Fechas homogéneas. 
+    # Utilizamos expresiones regulares para identificar los distintos formatos de fecha presentes en el dataset y convertirlos a una representación homogénea. Conservamos como valores ausentes las fechas que no podamos interpretar de forma fiable, evitando asignar fechas incorrectas.
+    # las fechas numéricas ambiguas que admiten dos interpretaciones necesitan una regla contrastada con la fuente. La expresión regular por sí sola no permite saber cuál es la correcta.
+
+
+    import re
+
+    meses_es = {
+        "enero": 1,
+        "febrero": 2,
+        "marzo": 3,
+        "abril": 4,
+        "mayo": 5,
+        "junio": 6,
+        "julio": 7,
+        "agosto": 8,
+        "septiembre": 9,
+        "octubre": 10,
+        "noviembre": 11,
+        "diciembre": 12
+    }
+
+
+    def procesar_fecha(fecha):
+    
+        if pd.isna(fecha) or str(fecha).strip() == "":
+            return pd.Series(["Sin fecha", pd.NaT])
+
+        fecha = str(fecha).strip()
+        fecha_lower = fecha.lower()
+
+        # 1. ISO: 2026-06-13T19:00:00Z
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", fecha):
+            return pd.Series([
+                "YYYY-MM-DDTHH:MM:SSZ",
+                pd.to_datetime(fecha[:10], format="%Y-%m-%d", errors="coerce")
+            ])
+
+        # 2. Compacta: 20260614
+        elif re.fullmatch(r"\d{8}", fecha):
+            return pd.Series([
+                "YYYYMMDD",
+                pd.to_datetime(fecha, format="%Y%m%d", errors="coerce")
+            ])
+
+        # 3. Con puntos: 14.06.2026
+        elif re.fullmatch(r"\d{1,2}\.\d{1,2}\.\d{4}", fecha):
+            return pd.Series([
+                "DD.MM.YYYY",
+                pd.to_datetime(fecha, format="%d.%m.%Y", errors="coerce")
+            ])
+
+        # 4. Formato americano con guiones: 06-15-2026
+        elif re.fullmatch(r"\d{1,2}-\d{1,2}-\d{4}", fecha):
+            return pd.Series([
+                "MM-DD-YYYY",
+                pd.to_datetime(fecha, format="%m-%d-%Y", errors="coerce")
+            ])
+
+        # 5. 13-jun-26
+        elif re.fullmatch(r"\d{1,2}-[A-Za-z]{3}-\d{2}", fecha):
+            return pd.Series([
+                "DD-MMM-YY",
+                pd.to_datetime(fecha, format="%d-%b-%y", errors="coerce")
+            ])
+
+        # 6. 12 June 2026
+        elif re.fullmatch(r"\d{1,2}\s+[A-Za-z]+\s+\d{4}", fecha):
+            return pd.Series([
+                "DD Month YYYY",
+                pd.to_datetime(fecha, format="%d %B %Y", errors="coerce")
+            ])
+
+        # 7. June 13, 2026
+        elif re.fullmatch(r"[A-Za-z]+\s+\d{1,2},\s+\d{4}", fecha):
+            return pd.Series([
+                "Month DD, YYYY",
+                pd.to_datetime(fecha, format="%B %d, %Y", errors="coerce")
+            ])
+
+        # 8. Jun 14 2026
+        elif re.fullmatch(r"[A-Za-z]{3}\s+\d{1,2}\s+\d{4}", fecha):
+            return pd.Series([
+                "MMM DD YYYY",
+                pd.to_datetime(fecha, format="%b %d %Y", errors="coerce")
+            ])
+
+        # 9. 14 de junio de 2026
+        elif re.fullmatch(
+            r"\d{1,2}\s+de\s+[a-záéíóú]+\s+de\s+\d{4}",
+            fecha_lower
+        ):
+            partes = re.fullmatch(
+                r"(\d{1,2})\s+de\s+([a-záéíóú]+)\s+de\s+(\d{4})",
+                fecha_lower
+            )
+
+            dia = int(partes.group(1))
+            mes = meses_es.get(partes.group(2))
+            anio = int(partes.group(3))
+
+            if mes:
+                fecha_final = pd.to_datetime(f"{anio:04d}-{mes:02d}-{dia:02d}", format="%Y-%m-%d", errors="coerce")
+            else:
+                fecha_final = pd.NaT
+
+            return pd.Series([
+                "DD de mes de YYYY",
+                fecha_final
+            ])
+
+        # 10. Fechas con /: DD/MM/YYYY o MM/DD/YYYY
+        elif re.fullmatch(r"\d{1,2}/\d{1,2}/\d{4}", fecha):
+
+            a, b, anio = map(int, fecha.split("/"))
+
+            # Si el primer número es > 12,
+            # obligatoriamente es el día
+            if a > 12:
+                dia = a
+                mes = b
+                patron = "DD/MM/YYYY"
+
+            # Si el segundo número es > 12,
+            # obligatoriamente es el día
+            elif b > 12:
+                mes = a
+                dia = b
+                patron = "MM/DD/YYYY"
+
+            # En este dataset el Mundial ocurre en junio/julio.
+            # Si el segundo valor es 6 o 7, asumimos DD/MM.
+            elif b in [6, 7] and a not in [6, 7]:
+                dia = a
+                mes = b
+                patron = "DD/MM/YYYY"
+
+            # Si el primero es 6 o 7, asumimos MM/DD.
+            elif a in [6, 7] and b not in [6, 7]:
+                mes = a
+                dia = b
+                patron = "MM/DD/YYYY"
+
+            else:
+                return pd.Series([
+                    "Fecha ambigua",
+                    pd.NaT
+                ])
+
+            try:
+                fecha_final = pd.Timestamp(anio, mes, dia)
+            except ValueError:
+                fecha_final = pd.NaT
+
+            return pd.Series([
+                patron,
+                fecha_final
+            ])
+
+        else:
+            return pd.Series([
+                "Formato no identificado",
+                pd.NaT
+            ])
+
+    partidos[["patron_fecha", "fecha_partido_homogenea"]] = (
+        partidos["fecha_partido"].apply(procesar_fecha)
+    )
+
+    print(partidos["patron_fecha"].value_counts(dropna=False))
+
+    print(partidos["fecha_partido_homogenea"].isna().sum())
+
+    # Comprobamos qué fechas necesitan revisión antes de eliminar las columnas auxiliares.
+    fechas_pendientes = partidos.loc[partidos["fecha_partido_homogenea"].isna(), ["fecha_partido", "patron_fecha"]]
+    print("Fechas ambiguas o inválidas:", len(fechas_pendientes))
+    print(fechas_pendientes.to_string())
+
+    partidos["fecha_partido_homogenea"] = (
+        partidos["fecha_partido_homogenea"]
+        .dt.strftime("%d/%m/%Y")
+    )
+
+    # Dejar fecha_partido como fecha real de Pandas
+    partidos["fecha_partido"] = pd.to_datetime(
+        partidos["fecha_partido_homogenea"],
+        format="%d/%m/%Y",
+        errors="coerce"
+    )
+
+    # Eliminar columnas auxiliares
+    partidos = partidos.drop(
+        columns=["patron_fecha", "fecha_partido_homogenea"]
+    )
+
+
+    return partidos
+
+'''
+6. Normalización de fechas mediante expresiones regulares ----------------------------------------------------
+
+Otro problema importante fue la existencia de numerosos formatos de fecha dentro del mismo dataset.
+
+Encontramos fechas con guiones, barras, puntos, formatos compactos, nombres de meses y representaciones ISO. Para resolverlo, utilizamos expresiones regulares.
+
+La mayor dificultad apareció con las fechas numéricas ambiguas (ej: 06/07/2026 puede interpretarse de forma distinta según se utilice el formato día/mes/año o mes/día/año)
+y para reducir estas ambigüedades, incorporamos reglas basadas en el contexto temporal del Mundial. De esta forma, cuando no era posible determinar una interpretación suficientemente fiable, mantuvimos la fecha como ausente en lugar de asignarle una incorrecta.
+
+Finalmente, conseguimos unificar las fechas reconocidas en una única columna de tipo fecha.
+
+'''
