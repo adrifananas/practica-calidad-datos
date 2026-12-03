@@ -4,13 +4,16 @@ import matplotlib.pyplot as plt
 from getpass import getpass
 
 # APARTADO 3. DISTRIBUCIÓN DE NACIMIENTOS
-# Uso la API porque permite obtener datos estructurados sin descargar archivos.
-# Introduzco el token sin escribirlo en el código para no publicarlo en GitHub.
+
+# Introduzco el token sin escribirlo por seuridad 
 token = getpass('Introduce tu API Token: ')
 headers = {'X-Auth-Token': token}
 base = 'https://api.football-data.org/v4/competitions/'
 
+
+#---------------------------------------------------------------
 #1. Obtención de selecciones y jugadores del Mundial 2026
+#---------------------------------------------------------------
 # Pido los equipos del Mundial 2026 y sus plantillas.
 r = requests.get(base + 'WC/teams', headers=headers, params={'season': 2026}, timeout=30)
 print('Código HTTP:', r.status_code)
@@ -36,8 +39,10 @@ if df.empty:
     raise ValueError('No se han recibido jugadores. Revisar la respuesta de la API.')
 
 
-
+#---------------------------------------------------------------
 #2. Exploración inicial y validación de la calidad de los datos
+#---------------------------------------------------------------
+
 # Antes de analizar, compruebo la calidad y cobertura de los datos.
 print(df.head())
 df.info()
@@ -56,7 +61,11 @@ if df['id'].duplicated().any() or df['id'].isna().any():
     print(df[df['id'].duplicated(keep=False) | df['id'].isna()])
     raise ValueError('Revisar identificadores repetidos o ausentes antes de continuar.')
 
+
+#---------------------------------------------------------------
 #3.Tratamiento de las fechas de nacimiento
+#---------------------------------------------------------------
+
 # Convierto las fechas para poder extraer el mes. No invento fechas ausentes,
 # porque imputarlas alteraría justo la distribución que quiero estudiar.
 df['fecha_nacimiento'] = pd.to_datetime(df['fecha_nacimiento'], errors='coerce')
@@ -72,4 +81,19 @@ df_nac['mes'] = df_nac['fecha_nacimiento'].dt.month
 
 
 
+#---------------------------------------------------------------
+#4. Cálculo y representación de la distribución mensual de nacimientos
+#---------------------------------------------------------------
 
+# Convierto las fechas para poder extraer el mes. No invento fechas ausentes,
+# porque imputarlas alteraría precisamente la distribución que quiero estudiar.
+df['fecha_nacimiento'] = pd.to_datetime(df['fecha_nacimiento'], errors='coerce')
+print('Fechas ausentes o inválidas:', df['fecha_nacimiento'].isna().sum())
+print('Ausentes por selección:\n', df['fecha_nacimiento'].isna().groupby(df['seleccion']).sum())
+# Reviso fechas extremas antes de aceptar los resultados; no elimino por edad sin comprobar.
+print('Fecha mínima:', df['fecha_nacimiento'].min())
+print('Fecha máxima:', df['fecha_nacimiento'].max())
+df_nac = df.dropna(subset=['fecha_nacimiento']).copy()
+if df_nac.empty:
+    raise ValueError('No hay fechas válidas para analizar.')
+df_nac['mes'] = df_nac['fecha_nacimiento'].dt.month
