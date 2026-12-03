@@ -18,3 +18,25 @@ r.raise_for_status()
 
 datos = r.json()
 
+
+#3. Explorar la estructura de los datos
+'''
+Antes de empezar a extraer información, tenemos que ver qué nos ha devuelto la API.
+'''
+
+# Consultar las claves principales
+print(datos.keys())
+
+# Comprobar el número de selecciones
+print("Número de selecciones:", len(datos["teams"]))
+
+# Examinar las claves del primer equipo
+print(datos["teams"][0].keys())
+
+# Examinar los jugadores del primer equipo
+datos["teams"][0]["squad"]
+
+'''
+Antes de transformar los datos, se realiza una exploración de la estructura del JSON para identificar dónde se almacena la información necesaria y comprobar que la respuesta contiene los campos esperados.
+'''
+
