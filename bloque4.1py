@@ -179,19 +179,19 @@ progresivamente y la diferencia entre el primero y el último es de unos
 8,5 puntos porcentuales. En conjunto, cerca del 55% nació en el primer
 semestre, frente al 45% del segundo.
 
-Considero que los resultados son compatibles con el efecto de la edad
+Consideramos que los resultados son compatibles con el efecto de la edad
 relativa. Si las categorías inferiores se organizan por año natural, un
 jugador nacido en enero puede tener casi un año más de desarrollo que otro
 nacido en diciembre, aunque ambos compitan en la misma categoría. Esto
 podría favorecer su selección y sus oportunidades de formación desde joven.
 
-Sin embargo, no puedo concluir que nacer a principios de año cause un mayor
-éxito deportivo. Solo estoy analizando a jugadores incluidos en las plantillas
+Sin embargo, no podemos concluir que nacer a principios de año cause un mayor
+éxito deportivo. Solo estamos analizando a jugadores incluidos en las plantillas
 que devuelve la API, no a todos los futbolistas que intentaron llegar al
 Mundial. Para comprobar mejor la hipótesis necesitaría comparar con los
 nacimientos de la población de referencia y tener en cuenta las fechas de
 corte de las categorías de cada país. La línea del 25% es una referencia
-teórica, no una distribución real de nacimientos. Tampoco he realizado un
+teórica, no una distribución real de nacimientos. Tampoco hemos realizado un
 contraste estadístico que permita valorar la significación de las diferencias.
 Los porcentajes anteriores son aproximados, leídos de las gráficas obtenidas.
 """
