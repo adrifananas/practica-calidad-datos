@@ -1,1 +1,54 @@
 
+
+import requests
+import pandas as pd
+import matplotlib.pyplot as plt
+from getpass import getpass
+from pathlib import Path
+
+# Creo una carpeta junto al archivo .py para guardar los gráficos.
+# Así puedo subirlos al repositorio sin tener que guardarlos a mano.
+carpeta = Path(__file__).resolve().parent / "graficas"
+carpeta.mkdir(exist_ok=True)
+
+# Referencia: https://docs.football-data.org/general/v4/competition.html
+
+# Utilizo seis consultas en total, sin pedir individualmente cada equipo.
+# Si recibo un error de acceso o de límite de peticiones, no sigo con datos incompletos.
+
+DISTRIBUCIÓN DE NACIMIENTOS
+# Introduzco el token sin escribirlo en el código para no publicarlo en GitHub.
+# He consultado a ChatGPT cómo introducir el token de forma
+# segura sin que aparezca en el código que subo a GitHub.
+token = getpass('Introduce tu API Token: ').strip()
+headers = {'X-Auth-Token': token}
+base = 'https://api.football-data.org/v4/competitions/'
+
+#---------------------------------------------------------------
+# 1. Obtención de selecciones y jugadores del Mundial 2026
+#---------------------------------------------------------------
+# Pido los equipos del Mundial 2026 y sus plantillas.
+r = requests.get(base + 'WC/teams', headers=headers, params={'season': 2026}, timeout=30)
+print('Código HTTP:', r.status_code)
+if r.status_code != 200:
+    print(r.text)
+r.raise_for_status()
+datos = r.json()
+print(datos.keys())
+print('Equipos recibidos:', len(datos['teams']))
+
+# Recorro las selecciones y sus jugadores.Cada fila representa un jugador.
+# Guardo el ID porque esmas fiable que el nombre para identificarlo.
+jugadores = []
+for equipo in datos['teams']:
+    if not equipo.get('squad'):
+        print('Selección sin plantilla:', equipo['name'])
+    for jugador in equipo.get('squad') or []:
+        jugadores.append({'id': jugador.get('id'),
+                          'nombre': jugador.get('name'),
+                          'seleccion': equipo['name'],
+                          'fecha_nacimiento': jugador.get('dateOfBirth')})
+
+df = pd.DataFrame(jugadores, columns=['id', 'nombre', 'seleccion', 'fecha_nacimiento'])
+if df.empty:
+    raise ValueError('No se han recibido jugadores. Revisar la respuesta de la API.')
