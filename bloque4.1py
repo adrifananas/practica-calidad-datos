@@ -52,3 +52,24 @@ for equipo in datos['teams']:
 df = pd.DataFrame(jugadores, columns=['id', 'nombre', 'seleccion', 'fecha_nacimiento'])
 if df.empty:
     raise ValueError('No se han recibido jugadores. Revisar la respuesta de la API.')
+
+#---------------------------------------------------------------
+# 2. Exploración inicial y calidad de los datos
+#---------------------------------------------------------------
+# Antes de analizar, compuebo la calidad y cobertura de los datos.
+print(df.head())
+df.info()
+print('Valores ausentes:\n', df.isna().sum())
+print('Duplicados exactos:', df.duplicated().sum())
+df = df.drop_duplicates().copy()
+print('Jugadores por selección:\n', df['seleccion'].value_counts().to_string())
+if df['seleccion'].nunique() != 48:
+    print('AVISO: No están representadas las 48 selecciones.')
+# Aunque haya 48 selecciones, debo comprobar que squad coincide con las
+# convocatorias oficiales.La API puede incluir otras convocatorias de la temporada.
+print('AVISO: Resultados provisionales hasta contrastar las convocatorias oficiales.')
+
+# No borro IDs repetidos con información diferente sin revisarlos antes.
+if df['id'].duplicated().any() or df['id'].isna().any():
+    print(df[df['id'].duplicated(keep=False) | df['id'].isna()])
+    raise ValueError('Revisar identificadores repetidos o ausentes antes de continuar.')
