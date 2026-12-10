@@ -338,3 +338,93 @@ ya que no dispongo de la gráfica por selección de esta última ejecución.
 No interpreto la ausencia de coincidencias como prueba de que todos esos
 jugadores jueguen fuera de las cinco grandes ligas.
 """
+
+
+#---------------------------------------------------------------
+# 9. Comparación histórica y conclusiones
+#---------------------------------------------------------------
+# Comparo porcentajes, no solo cantidades: en 2026 aumenta el total de jugadores.
+# Los datos de 2018 y 2022 proceden del enunciado.
+total_2026 = len(df_mundial)
+grupo_2026 = df_mundial['liga'].isin(list(ligas.values())).sum()
+# Los ambiguos entre dos grandes ligas sí pertenecen al conjunto de las cinco
+# según los datos API, aunque no sepamos asignarles una única liga.
+grupo_2026 += (df_mundial['liga'] == 'Por revisar').sum()
+historico = pd.DataFrame({'mundial': ['2018', '2022', '2026'],
+                          'total': [736, 831, total_2026],
+                          'grandes_ligas': [385, 417, grupo_2026]})
+historico['porcentaje'] = historico['grandes_ligas'] / historico['total'] * 100
+print(historico.round(2))
+print('Liga con más coincidencias no ambiguas:', conteo.loc[list(ligas.values())].idxmax())
+print('Cambio 2022-2026 (puntos porcentuales):', round(historico['porcentaje'].iloc[2] - historico['porcentaje'].iloc[1], 2))
+plt.figure(figsize=(7, 4))
+plt.bar(historico['mundial'], historico['porcentaje'])
+plt.ylabel('Porcentaje en las cinco grandes ligas')
+plt.title('Comparación histórica (2026 provisional)')
+plt.ylim(0, 100)
+plt.tight_layout()
+plt.savefig(carpeta / '05_comparacion_historica.png', dpi=200, bbox_inches='tight')
+
+# Imprimo los resultados que necesito para redactar las conclusiones.
+# No invento una conclusión fija: depende de los datos recibidos.
+print('Total de jugadores 2026:', total_2026)
+print('Coincidencias en grandes ligas:', grupo_2026)
+print('Sin coincidencia:', conteo['Sin coincidencia'])
+print('Casos ambiguos:', conteo['Por revisar'])
+print('Cambio absoluto 2022-2026:', grupo_2026 - 417)
+print('Cambio 2018-2026 (pp):', round(historico['porcentaje'].iloc[2] - historico['porcentaje'].iloc[0], 2))
+
+"""
+CONCLUSIONES DE LA COMPARACIÓN HISTÓRICA (apartado 4)
+En 2018, 385 de los 736 jugadores pertenecían a las cinco grandes ligas,
+lo que supone un 52,31%. En 2022 fueron 417 de 831, es decir, un 50,18%.
+En 2026, según la gráfica obtenida, el porcentaje identificado se sitúa
+alrededor del 39%, unos 11 puntos porcentuales menos que en 2022 y unos
+13 menos que en 2018.
+
+Lo parece más destacable es que el número absoluto de coincidencias
+ha aumentado respecto a los dos Mundiales anteriores, pero su peso relativo
+ha disminuido. PEr no es una contradicción pq al pasar de 32 a 48 selecciones,
+el número total de jugadores aumenta más que el número identificado en las
+cinco grandes ligas. Por eso considero más informativo comparar porcentajes
+que limitarme a comparar cantidades absolutas.
+
+Los resultados son compatibles con que la ampliación haya favorecido una
+mayor diversidad de ligas de procedencia, pero no se le puede atribuir toda la
+reducción observada. También influye qué selecciones se clasifican, los
+fichajes y la cobertura de la API. Además, usamos las plantillas de la
+temporada 2025/26 como aproximación al club durante el Mundial y no hemos
+comprobado los minutos disputados por cada jugador. Por tanto, la comparación
+es provisional y depende de que los datos históricos y los de 2026 sigan
+criterios equivalentes de inclusión y pertenencia a las ligas.
+"""
+
+
+# La comparación permite detectar cambios de representación, pero no atribuirlos
+# exclusivamente a la ampliación del Mundial: también influyen las selecciones
+# clasificadas, los fichajes y la cobertura de los datos.
+# El enunciado dice "han disputado": squad identifica integrantes de plantilla,
+# no minutos jugados. Para afirmar participación efectiva tendría que comprobar
+# alineaciones y sustituciones de los partidos, si tengo acceso a esos datos.
+# Antes de entregar, contrastar plantillas, clubes a fecha del torneo y criterio
+# de participación con los datos históricos del enunciado.
+# Guardo también las tablas para poder interpretar los valores exactos y no
+# depender de estimaciones visuales de los gráficos. No guardo el token.
+with open(carpeta / 'resultados.txt', 'w', encoding='utf-8') as archivo:
+    archivo.write('RESULTADOS PROVISIONALES - PLANTILLAS API\n')
+    archivo.write('Selecciones: ' + str(df['seleccion'].nunique()) + '\n')
+    archivo.write('Jugadores: ' + str(len(df)) + '\n')
+    archivo.write('Fechas ausentes: ' + str(df['fecha_nacimiento'].isna().sum()) + '\n')
+    archivo.write('\nNacimientos por mes:\n' + pd.DataFrame({'jugadores': frecuencias, 'porcentaje': porcentajes}).round(2).to_string())
+    archivo.write('\n\nPorcentajes por trimestre:\n' + trimestres.round(2).to_string())
+    archivo.write('\nPrimer semestre: ' + str(round(primer_semestre, 2)) + '%\n')
+    archivo.write('\nJugadores por liga:\n' + conteo.to_string())
+    archivo.write('\n\nJugadores por selección y liga:\n' + tabla.to_string())
+    archivo.write('\n\nPorcentajes por selección:\n' + tabla_pct.round(2).to_string())
+    archivo.write('\n\nComparación histórica:\n' + historico.round(2).to_string(index=False))
+    archivo.write('\n\nSin coincidencia no equivale a otras ligas confirmadas.\n')
+    archivo.write('Las plantillas no acreditan minutos disputados ni el club exacto durante el torneo.\n')
+
+print('Gráficos y tablas guardados en:', carpeta)
+# Muestro todas las figuras al final, después de haberlas guardado.
+plt.show()
