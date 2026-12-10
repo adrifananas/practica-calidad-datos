@@ -115,3 +115,18 @@ plt.legend()
 plt.xlabel('Mes de nacimiento')
 plt.tight_layout()
 plt.savefig(carpeta / '01_nacimientos_meses.png', dpi=200, bbox_inches='tight')
+
+
+"""
+CONCLUSIONES DEL ANÁLISIS MENSUAL (apartado 3)
+Al observar la gráfica veo que los nacimientos no se distribuyen por igual
+entre los meses. Enero, febrero y marzo superan la referencia del 8,33%,
+y febrero y junio son los meses con mayor representación (cerca del 10%).
+Noviembre es el mes con menor representación (aproximadamente un 6,3%).
+Los cuatro últimos meses están por debajo de la referencia.
+
+Aunque se aprecia una mayor concentración al principio del año, no hay una
+caída constante mes a mes: abril está por debajo de la referencia y junio
+vuelve a alcanzar uno de los valores más altos. Por eso considero útil
+agrupar los meses por trimestres antes de sacar una conclusión general.
+"""
