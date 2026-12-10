@@ -91,3 +91,27 @@ df_nac = df.dropna(subset=['fecha_nacimiento']).copy()
 if df_nac.empty:
     raise ValueError('No hay fechas válidas para analizar.')
 df_nac['mes'] = df_nac['fecha_nacimiento'].dt.month
+
+
+#---------------------------------------------------------------
+# 4. Distribución mensual de nacimientos
+#---------------------------------------------------------------
+# Uso frecuencias relativas para comparar los meses sobre el mismo total.
+# reindex ordena los meses y mantiene incluso aquellos sin nacimientos.
+frecuencias = df_nac['mes'].value_counts().reindex(range(1, 13), fill_value=0)
+porcentajes = frecuencias / len(df_nac) * 100
+meses = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
+print(pd.DataFrame({'jugadores': frecuencias, 'porcentaje': porcentajes}).round(2))
+
+# Elijo barras porque comparo categorias ordenadas, no una evolución temporal.
+# La linea del 8,33% es una referencia aproximada: los meses tienen distinta
+# duración y los nacimientos de la población no son necesariamente uniformes.
+plt.figure(figsize=(10, 4))
+plt.bar(meses, porcentajes.values)
+plt.axhline(100/12, color='red', linestyle='--', label='Referencia uniforme')
+plt.title('Mundial 2026: mes de nacimiento (plantillas API)')
+plt.ylabel('Porcentaje de jugadores')
+plt.legend()
+plt.xlabel('Mes de nacimiento')
+plt.tight_layout()
+plt.savefig(carpeta / '01_nacimientos_meses.png', dpi=200, bbox_inches='tight')
