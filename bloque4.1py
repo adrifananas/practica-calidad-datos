@@ -16,7 +16,7 @@ carpeta.mkdir(exist_ok=True)
 # Utilizo seis consultas en total, sin pedir individualmente cada equipo.
 # Si recibo un error de acceso o de límite de peticiones, no sigo con datos incompletos.
 
-DISTRIBUCIÓN DE NACIMIENTOS
+#DISTRIBUCIÓN DE NACIMIENTOS
 # Introduzco el token sin escribirlo en el código para no publicarlo en GitHub.
 # He consultado a ChatGPT cómo introducir el token de forma
 # segura sin que aparezca en el código que subo a GitHub.
