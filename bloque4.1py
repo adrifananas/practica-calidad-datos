@@ -195,3 +195,146 @@ teórica, no una distribución real de nacimientos. Tampoco hemos realizado un
 contraste estadístico que permita valorar la significación de las diferencias.
 Los porcentajes anteriores son aproximados, leídos de las gráficas obtenidas.
 """
+
+
+# APARTADO 4. REPRESENTACIÓN DE LAS CINCO GRANDES LIGAS
+#---------------------------------------------------------------
+# 6. Extracción de las cinco grandes ligas
+#---------------------------------------------------------------
+# Uso la temporada 2025/26 como aproximación al club antes del Mundial.
+# No uso 2026/27 porque incluiría fichajes posteriores al torneo.
+# La temporada completa tampoco garantiza el club exacto en junio de 2026.
+ligas = {'PD': 'España', 'PL': 'Inglaterra', 'BL1': 'Alemania',
+         'SA': 'Italia', 'FL1': 'Francia'}
+jugadores_ligas = []
+for codigo in ligas:
+    r = requests.get(base + codigo + '/teams', headers=headers,
+                     params={'season': 2025}, timeout=30)
+    print('Liga:', ligas[codigo], 'HTTP:', r.status_code)
+    if r.status_code != 200:
+        print(r.text)
+    r.raise_for_status()
+    datos_liga = r.json()
+    if not datos_liga['teams']:
+        raise ValueError('No hay equipos en ' + ligas[codigo])
+    # Compruebo cuántos equipos devuelve cada liga antes de recorrerlos.
+    print('Equipos recibidos:', len(datos_liga['teams']))
+    for equipo in datos_liga['teams']:
+        if not equipo.get('squad'):
+            raise ValueError('Plantilla no disponible: ' + equipo['name'])
+        for jugador in equipo['squad']:
+            jugadores_ligas.append({'id': jugador.get('id'), 'liga': ligas[codigo]})
+
+df_ligas = pd.DataFrame(jugadores_ligas, columns=['id', 'liga'])
+print('IDs ausentes en ligas:', df_ligas['id'].isna().sum())
+if df_ligas['id'].isna().any():
+    print('AVISO: Hay jugadores de liga que no se podrán identificar.')
+df_ligas = df_ligas.dropna(subset=['id']).drop_duplicates()
+# Si alguien figura en dos ligas (por ejemplo, por un fichaje), no le asigno
+# arbitrariamente una de ellas. Lo dejo como pendiente de revisión.
+# hemos considerado que un jugador puede
+# aparecer en varias ligas debido a fichajes durante la temporada.
+# Por ello, identificanos estos casos para no asignarles una liga
+# de forma arbitraria.
+ambiguos = df_ligas[df_ligas['id'].duplicated(keep=False)]
+print('Coincidencias ambiguas del Mundial:\n', ambiguos[ambiguos['id'].isin(df['id'])])
+ids_ambiguos = ambiguos['id']
+df_ligas = df_ligas[~df_ligas['id'].isin(ids_ambiguos)]
+
+#---------------------------------------------------------------
+# 7. Cruce de jugadores y representación por liga
+#---------------------------------------------------------------
+# Hago un left merge para conservar todos los jugadores del Mundial,
+# incluso los que no aparecen en ninguna de las cinco ligas.
+# Uso el df completo, no df_nac: faltar una fecha no impide analizar la liga.
+df_mundial = pd.merge(df, df_ligas, on='id', how='left')
+df_mundial['liga'] = df_mundial['liga'].fillna('Sin coincidencia')
+df_mundial.loc[df_mundial['id'].isin(ids_ambiguos), 'liga'] = 'Por revisar'
+# Sin coincidencia es una aproximación a otras ligas, no una confirmacionm asi que
+# puede deberse a plantillas incompletas o fichajes. No lo doy por seguro.
+# Compruebo que el cruce no ha multiplicado ni perdido jugadores.
+if len(df_mundial) != len(df):
+    raise ValueError('El cruce ha cambiado el número de jugadores.')
+print('Distribución general:\n', df_mundial['liga'].value_counts())
+orden = list(ligas.values()) + ['Sin coincidencia', 'Por revisar']
+conteo = df_mundial['liga'].value_counts().reindex(orden, fill_value=0)
+plt.figure(figsize=(9, 4))
+plt.bar(conteo.index, conteo.values)
+plt.title('Jugadores del Mundial por liga (coincidencias API)')
+plt.ylabel('Número de jugadores')
+plt.xticks(rotation=25)
+plt.tight_layout()
+plt.savefig(carpeta / '03_jugadores_por_liga.png', dpi=200, bbox_inches='tight')
+
+"""
+CONCLUSIONES SOBRE LAS LIGAS MÁS REPRESENTADAS (apartado 4)
+La liga inglesa es la que aporta más coincidencias con los jugadores del
+Mundial, con cerca de 160 jugadores, seguida de la alemana, con unos 100.
+La española y la francesa presentan cifras muy parecidas, alrededor de 80,
+y la italiana es la menos representada, con unos 65-70 jugadores.
+En conjunto se identifican alrededor de 480 jugadores en las cinco ligas.
+
+Me llama la atención que Inglaterra aporta aproximadamente el doble que
+España o Francia. Esto refleja su peso en las plantillas internacionales,
+aunque no permite afirmar que sea la mejor liga, porque no estoy midiendo
+el rendimiento deportivo ni los minutos disputados por sus jugadores.
+
+La categoría Sin coincidencia es la más numerosa (unos 760 jugadores).
+No la interpreto directamente como otras ligas confirmadas: puede incluir
+jugadores que realmente pertenecen a otras competiciones, pero también
+casos que no se han podido relacionar por limitaciones de la API. No se
+observan casos ambiguos en la gráfica. Las cifras son aproximadas.
+"""
+
+
+#---------------------------------------------------------------
+# 8. Distribución por selección
+#---------------------------------------------------------------
+# Tabla cruzada: filas = selecciones, columnas = ligas.
+# Normalizo por selección para comparar incluso si tienen distinto tamaño.
+# Para representar la distribución de jugadores por liga dentro de cada selección hemos decidios 
+# utilizar un gráfico de barras apiladas
+# con porcentajes para facilitar la comparación entre selecciones.
+tabla = pd.crosstab(df_mundial['seleccion'], df_mundial['liga'])
+tabla = tabla.reindex(columns=orden, fill_value=0)
+print('Jugadores por selección y liga:\n', tabla.to_string())
+tabla_pct = tabla.div(tabla.sum(axis=1), axis=0) * 100
+print('Porcentajes por selección:\n', tabla_pct.round(1).to_string())
+# Ordeno las selecciones según su porcentaje de coincidencias en las grandes
+# ligas (incluidos los casos ambiguos entre ellas), para facilitar la comparación.
+peso_grandes = tabla_pct[list(ligas.values()) + ['Por revisar']].sum(axis=1)
+peso_grandes = peso_grandes.sort_values()
+tabla_pct = tabla_pct.loc[peso_grandes.index]
+print('Porcentaje identificado en grandes ligas por selección:\n', peso_grandes.round(2).to_string())
+# Muestro las selecciones extremas para apoyar las conclusiones con datos exactos.
+print('Cinco selecciones con mayor representación:\n', peso_grandes.tail(5).sort_values(ascending=False).round(2))
+print('Cinco selecciones con menor representación:\n', peso_grandes.head(5).round(2))
+tabla_pct.plot(kind='barh', stacked=True, figsize=(12, 16))
+plt.xlim(0, 100)
+plt.xlabel('Porcentaje de jugadores')
+plt.title('Distribución por selección y liga')
+plt.legend(loc='upper left', bbox_to_anchor=(1, 1))
+plt.tight_layout()
+plt.savefig(carpeta / '04_ligas_por_seleccion.png', dpi=200, bbox_inches='tight')
+
+"""
+CONCLUSIONES SOBRE LA DISTRIBUCIÓN POR SELECCIÓN (apartado 4)
+Me interesa comparar no solo el total de jugadores de cada liga, sino también
+cómo se distribuyen dentro de cada selección. Los porcentajes permiten hacer
+esta comparación sin que el tamaño de las plantillas distorsione el resultado.
+
+Para identificar las selecciones más y menos representadas utilizo la tabla
+peso_grandes, que ordena las selecciones por el porcentaje de coincidencias.
+También distingo entre una selección cuyos jugadores se concentran en una
+sola liga y otra cuyos jugadores se reparten entre varias, porque pueden tener
+el mismo porcentaje total en las cinco grandes ligas y perfiles diferentes.
+
+La gráfica anterior de esta práctica mostraba, por ejemplo, una concentración
+de jugadores españoles y alemanes en sus propias ligas, mientras que Portugal,
+Países Bajos y Senegal presentaban una distribución más repartida. Qatar,
+Panamá e Irak no mostraban coincidencias. Estos ejemplos corresponden a la
+visualización anterior; debo contrastarlos con la tabla de la ejecución actual,
+ya que no dispongo de la gráfica por selección de esta última ejecución.
+No interpreto la ausencia de coincidencias como prueba de que todos esos
+jugadores jueguen fuera de las cinco grandes ligas.
+"""
