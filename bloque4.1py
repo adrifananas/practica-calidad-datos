@@ -167,3 +167,31 @@ plt.title('Nacimientos por trimestre')
 plt.legend()
 plt.tight_layout()
 plt.savefig(carpeta / '02_nacimientos_trimestres.png', dpi=200, bbox_inches='tight')
+
+
+
+"""
+CONCLUSIONES DEL APARTADO 3
+Al agrupar por trimestres, el patrón se ve mucho más claro. Aproximadamente
+un 29% de los jugadores nació en el primer trimestre, un 26% en el segundo,
+un 24,5% en el tercero y un 20,3% en el cuarto. Los porcentajes disminuyen
+progresivamente y la diferencia entre el primero y el último es de unos
+8,5 puntos porcentuales. En conjunto, cerca del 55% nació en el primer
+semestre, frente al 45% del segundo.
+
+Considero que los resultados son compatibles con el efecto de la edad
+relativa. Si las categorías inferiores se organizan por año natural, un
+jugador nacido en enero puede tener casi un año más de desarrollo que otro
+nacido en diciembre, aunque ambos compitan en la misma categoría. Esto
+podría favorecer su selección y sus oportunidades de formación desde joven.
+
+Sin embargo, no puedo concluir que nacer a principios de año cause un mayor
+éxito deportivo. Solo estoy analizando a jugadores incluidos en las plantillas
+que devuelve la API, no a todos los futbolistas que intentaron llegar al
+Mundial. Para comprobar mejor la hipótesis necesitaría comparar con los
+nacimientos de la población de referencia y tener en cuenta las fechas de
+corte de las categorías de cada país. La línea del 25% es una referencia
+teórica, no una distribución real de nacimientos. Tampoco he realizado un
+contraste estadístico que permita valorar la significación de las diferencias.
+Los porcentajes anteriores son aproximados, leídos de las gráficas obtenidas.
+"""
