@@ -73,3 +73,21 @@ print('AVISO: Resultados provisionales hasta contrastar las convocatorias oficia
 if df['id'].duplicated().any() or df['id'].isna().any():
     print(df[df['id'].duplicated(keep=False) | df['id'].isna()])
     raise ValueError('Revisar identificadores repetidos o ausentes antes de continuar.')
+
+#---------------------------------------------------------------
+# 3. Tratamiento de las fechas de nacimiento
+#---------------------------------------------------------------
+# Convierto las fechas para poderextraer el mes. No invento fechas ausentes,
+# porque imputarlas alteraría precisamente la distribución que quiero estudiar.
+df['fecha_nacimiento'] = pd.to_datetime(df['fecha_nacimiento'], errors='coerce')
+print('Fechas ausentes o inválidas:', df['fecha_nacimiento'].isna().sum())
+print('Ausentes por selección:\n', df['fecha_nacimiento'].isna().groupby(df['seleccion']).sum())
+# Reviso fechas extremas antes de aceptar los resultados; no elimino por edad sin comprobar.
+print('Fecha mínima:', df['fecha_nacimiento'].min())
+print('Fecha máxima:', df['fecha_nacimiento'].max())
+# Cuantifico la pérdida de información para sabeer sobre qué muestra concluyo.
+print('Porcentaje de fechas ausentes:', round(df['fecha_nacimiento'].isna().mean()*100, 2))
+df_nac = df.dropna(subset=['fecha_nacimiento']).copy()
+if df_nac.empty:
+    raise ValueError('No hay fechas válidas para analizar.')
+df_nac['mes'] = df_nac['fecha_nacimiento'].dt.month
