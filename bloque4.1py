@@ -130,3 +130,40 @@ caída constante mes a mes: abril está por debajo de la referencia y junio
 vuelve a alcanzar uno de los valores más altos. Por eso considero útil
 agrupar los meses por trimestres antes de sacar una conclusión general.
 """
+
+#---------------------------------------------------------------
+# 5. Análisis por trimestres y semestres
+#---------------------------------------------------------------
+# Comparo trimestres y semestres para comprobar la dirección del patrón.
+# ChatGPT me ha sugerido complementar el análisis mensual
+# con una agrupación por trimestres y semestres para ver
+# mejor si existe una concentración de nacimientos
+# durante los primeros meses del año.
+df_nac['trimestre'] = df_nac['fecha_nacimiento'].dt.quarter
+trimestres = df_nac['trimestre'].value_counts().reindex(range(1, 5), fill_value=0) / len(df_nac) * 100
+print('Porcentaje por trimestre:\n', trimestres.round(2))
+primer_semestre = porcentajes.loc[1:6].sum()
+print('Primer semestre:', round(primer_semestre, 2), '%')
+print('Segundo semestre:', round(100 - primer_semestre, 2), '%')
+if primer_semestre > 50:
+    print('Hay mayor representación de nacidos en la primera mitad del año.')
+elif primer_semestre < 50:
+    print('Hay mayor representación de nacidos en la segunda mitad del año.')
+else:
+    print('Ambos semestres tienen la misma representación.')
+# Esto puede ser compatible con el efecto de edad relativa, pero no prueba
+# causalidad. Necesitaría datos de nacimientos de la población de referencia.
+
+# Identifico los meses extremos y cuantifico la diferencia entre semestres.
+print('Mes más representado:', meses[frecuencias.idxmax()-1])
+print('Mes menos representado:', meses[frecuencias.idxmin()-1])
+print('Diferencia entre semestres (pp):', round(2*primer_semestre-100, 2))
+# Añado un gráfico trimestral para comparar grupos más amplios.
+plt.figure(figsize=(7, 4))
+plt.bar(['T1', 'T2', 'T3', 'T4'], trimestres.values)
+plt.axhline(25, color='red', linestyle='--', label='Referencia uniforme')
+plt.ylabel('Porcentaje de jugadores')
+plt.title('Nacimientos por trimestre')
+plt.legend()
+plt.tight_layout()
+plt.savefig(carpeta / '02_nacimientos_trimestres.png', dpi=200, bbox_inches='tight')
